@@ -78,18 +78,22 @@ def revenue_for_day(db: Session, target_date: Date):
         total = db.query(
             func.coalesce(func.sum(model.Order.total_price), 0)
         ).filter(
-            model.Order.created_at >= start,
-            model.Order.created_at <= end,
+            model.Order.order_date >= start,
+            model.Order.order_date < end,
         ).scalar()
 
     except SQLAlchemyError as e:
         error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=error
+        )
 
     return {
         "date": target_date,
         "total_revenue": total
     }
+
 
 def read_by_date_range(db: Session, start_date: Date, end_date: Date):
     if end_date < start_date:

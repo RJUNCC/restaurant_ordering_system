@@ -2,13 +2,19 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
 from .order_details import OrderDetail
+from decimal import Decimal
+from enum import Enum
+from pydantic import ConfigDict, Field
 
 
+class OrderType(str, Enum):
+    TAKEOUT = "takeout"
+    DELIVERY = "delivery"
 
 class OrderBase(BaseModel):
     customer_id: int
     description: Optional[str] = None
-    total_price = Column(DECIMAL(20, 2), nullable=False, server_default="0")
+    total_price: Decimal
     order_type: OrderType = OrderType.TAKEOUT
 
 
@@ -23,6 +29,7 @@ class OrderUpdate(BaseModel):
     order_type: Optional[OrderType] = None
 
 
+
 class Order(OrderBase):
     id: int
     order_date: Optional[datetime] = None
@@ -32,6 +39,3 @@ class Order(OrderBase):
         from_attributes = True
 
 
-class OrderType(str, Enum):
-    TAKEOUT = "takeout"
-    DELIVERY = "delivery"

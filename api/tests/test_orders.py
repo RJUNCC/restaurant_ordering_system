@@ -1,31 +1,72 @@
-from fastapi.testclient import TestClient
-from ..controllers import orders as controller
-from ..main import app
-import pytest
-from ..models import orders as model
 
-# Create a test client for the app
-client = TestClient(app)
+from unittest.mock import MagicMock
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from api.dependencies.database import get_db
+from api.routers.orders import router
 
 
 @pytest.fixture
-def db_session(mocker):
-    return mocker.Mock()
+def client():
+    db = MagicMock()
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+
+    return TestClient(app), db
 
 
-def test_create_order(db_session):
-    # Create a sample order
-    order_data = {
-        "customer_id": "John Doe",
-        "description": "Test order"
-    }
+def test_revenue_for_day(client):
+    test_client, db = client
 
-    order_object = model.Order(**order_data)
+    db.query.return_value.filter.return_value.scalar.return_value = 45.50
 
-    # Call the create function
-    created_order = controller.create(db_session, order_object)
+    response = test_client.get(
+        "/orders/revenue?date=2026-11-30"
+    )
 
-    # Assertions
-    assert created_order is not None
-    assert created_order.customer_name == "John Doe"
-    assert created_order.description == "Test order"
+    assert response.status_code == 200
+    assert response.json()["date"] == "2026-11-30"
+    assert float(response.json()["total_revenue"]) == 45.50
+
+
+def test_revenue_for_day_no_orders(client):
+    test_client, db = client
+
+    db.query.return_value.filter.return_value.scalar.return_value = 0
+
+    response = test_client.get(
+        "/orders/revenue?date=2026-11-30"
+    )
+
+    assert response.status_code == 200
+    assert float(response.json()["total_revenue"]) == 0
+
+
+def test_orders_within_date_range(client):
+    test_client, db = client
+
+    db.query.return_value.filter.return_value.all.return_value = []
+
+    response = test_client.get(
+        "/orders/date-range?start_date=2026-11-01&end_date=2026-11-30"
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_invalid_date_range(client):
+    test_client, db = client
+
+    response = test_client.get(
+        "/orders/date-range?start_date=2026-11-30&end_date=2026-11-01"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "End date cannot be before start date"
+    db.query.assert_not_called()
+
