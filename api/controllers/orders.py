@@ -2,6 +2,8 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status, Response, Depends
 from ..models import orders as model
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import func
+from datetime import date as Date, datetime, time, timedelta
 
 
 def create(db: Session, request):
@@ -66,3 +68,50 @@ def delete(db: Session, item_id):
         error = str(e.__dict__['orig'])
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def revenue_for_day(db: Session, target_date: Date):
+    start = datetime.combine(target_date, time.min)
+    end = start + timedelta(days=1)
+
+    try:
+        total = db.query(
+            func.coalesce(func.sum(model.Order.total_price), 0)
+        ).filter(
+            model.Order.created_at >= start,
+            model.Order.created_at <= end,
+        ).scalar()
+
+    except SQLAlchemyError as e:
+        error = str(e.__dict__['orig'])
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+
+    return {
+        "date": target_date,
+        "total_revenue": total
+    }
+
+def read_by_date_range(db: Session, start_date: Date, end_date: Date):
+    if end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="End date cannot be before start date"
+        )
+
+    start = datetime.combine(start_date, time.min)
+    end = datetime.combine(end_date + timedelta(days=1), time.min)
+
+    try:
+        result = db.query(model.Order).filter(
+            model.Order.order_date >= start,
+            model.Order.order_date < end
+        ).all()
+
+    except SQLAlchemyError as e:
+        error = str(e.__dict__['orig'])
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=error
+        )
+
+    return result
