@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from ..controllers import orders as controller
 from ..schemas import orders as schema
 from ..dependencies.database import engine, get_db
+from datetime import date
 
 router = APIRouter(
     tags=['Orders'],
@@ -18,6 +19,24 @@ def create(request: schema.OrderCreate, db: Session = Depends(get_db)):
 @router.get("/", response_model=list[schema.Order])
 def read_all(db: Session = Depends(get_db)):
     return controller.read_all(db)
+
+
+@router.get("/revenue")
+def revenue_for_day(date: date, db: Session = Depends(get_db)):
+    return controller.revenue_for_day(db, target_date=date)
+
+
+@router.get("/date-range", response_model=list[schema.Order])
+def read_by_date_range(
+    start_date: date,
+    end_date: date,
+    db: Session = Depends(get_db)
+):
+    return controller.read_by_date_range(
+        db,
+        start_date=start_date,
+        end_date=end_date
+    )
 
 
 @router.get("/{item_id}", response_model=schema.Order)

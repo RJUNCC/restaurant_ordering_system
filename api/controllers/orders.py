@@ -3,8 +3,9 @@ from fastapi import HTTPException, status, Response, Depends
 from ..models import orders as model
 from ..models import customers as customer_model, menu as menu_model, order_details as detail_model, promotions as promotions_model
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import func
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, date as Date, time, timedelta
 
 def create(db: Session, request):
     new_item = model.Order(
@@ -154,3 +155,55 @@ def read_by_tracking(db: Session, tracking_number: str):
         error = str(e.__dict__['orig'])
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
     return item
+
+
+def revenue_for_day(db: Session, target_date: Date):
+    start = datetime.combine(target_date, time.min)
+    end = start + timedelta(days=1)
+
+    try:
+        total = db.query(
+            func.coalesce(func.sum(model.Order.total_price), 0)
+        ).filter(
+            model.Order.order_date >= start,
+            model.Order.order_date < end,
+            model.Order.status != model.OrderStatus.canceled,
+        ).scalar()
+
+    except SQLAlchemyError as e:
+        error = str(e.__dict__['orig'])
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=error
+        )
+
+    return {
+        "date": target_date,
+        "total_revenue": total
+    }
+
+
+def read_by_date_range(db: Session, start_date: Date, end_date: Date):
+    if end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="End date cannot be before start date"
+        )
+
+    start = datetime.combine(start_date, time.min)
+    end = datetime.combine(end_date + timedelta(days=1), time.min)
+
+    try:
+        result = db.query(model.Order).filter(
+            model.Order.order_date >= start,
+            model.Order.order_date < end
+        ).all()
+
+    except SQLAlchemyError as e:
+        error = str(e.__dict__['orig'])
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=error
+        )
+
+    return result
