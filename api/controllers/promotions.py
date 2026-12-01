@@ -1,6 +1,9 @@
-from sqlalchemy.orm import Session
-from fastapi import HTTPException, status, Response
+from datetime import datetime, timezone
+
+from fastapi import HTTPException, Response, status
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
 from ..models import promotions as model
 
 
@@ -11,6 +14,17 @@ def _db_error(db: Session, e: SQLAlchemyError):
 
 
 def create(db: Session, request):
+
+    now = datetime.now(timezone.utc)
+    if request.end_date and request.end_date < now:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before today")
+        
+    if request.start_date and request.end_date and request.end_date < request.start_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before start date")
+
+    if request.discount and not (0.0 < request.discount <= 100.0):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Discount must be between 0 and 100")
+
     new_item = model.Promotion(**request.model_dump())
 
     try:
@@ -42,6 +56,16 @@ def read_one(db: Session, item_id):
 
 
 def update(db: Session, item_id, request):
+    now = datetime.now(timezone.utc)
+    if request.end_date and request.end_date < now:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before today")
+        
+    if request.start_date and request.end_date and request.end_date < request.start_date:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before start date")
+
+    if request.discount and not (0.0 < request.discount <= 100.0):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Discount must be between 0 and 100")
+        
     try:
         item = db.query(model.Promotion).filter(model.Promotion.id == item_id)
         if not item.first():
