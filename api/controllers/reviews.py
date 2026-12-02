@@ -23,9 +23,15 @@ def create(db: Session, request):
     return new_item
 
 
-def read_all(db: Session):
+def read_all(db: Session, menu_id: int = None, max_score: int = None):
+    """List reviews, optionally only for one dish and/or at or below a score."""
     try:
-        result = db.query(model.Review).all()
+        query = db.query(model.Review)
+        if menu_id is not None:
+            query = query.filter(model.Review.menu_id == menu_id)
+        if max_score is not None:
+            query = query.filter(model.Review.score <= max_score)
+        result = query.order_by(model.Review.score, model.Review.id).all()
     except SQLAlchemyError as e:
         _db_error(db, e)
     return result
