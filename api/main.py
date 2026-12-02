@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,7 +8,15 @@ from .models import model_loader
 from .dependencies.config import conf
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Create any missing tables when the server starts (not at import time),
+    # so tests can import the app without a running MySQL server.
+    model_loader.index()
+    yield
+
+
+app = FastAPI(title="Online Restaurant Ordering System (OROS)", lifespan=lifespan)
 
 origins = ["*"]
 
@@ -18,7 +28,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-model_loader.index()
 indexRoute.load_routes(app)
 
 

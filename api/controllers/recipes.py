@@ -1,23 +1,24 @@
 from sqlalchemy.orm import Session
-from fastapi import HTTPException, status, Response, Depends
-from ..models import recipes as model
+from fastapi import HTTPException, status, Response
 from sqlalchemy.exc import SQLAlchemyError
+from ..models import recipes as model
+
+
+def _db_error(db: Session, e: SQLAlchemyError):
+    db.rollback()
+    error = str(getattr(e, "orig", e))
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
 
 
 def create(db: Session, request):
-    new_item = model.Recipe(
-        sandwich_id=request.sandwich_id,
-        resource_id=request.resource_id,
-        amount=request.amount
-    )
+    new_item = model.Recipe(**request.model_dump())
 
     try:
         db.add(new_item)
         db.commit()
         db.refresh(new_item)
     except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        _db_error(db, e)
 
     return new_item
 
@@ -26,19 +27,17 @@ def read_all(db: Session):
     try:
         result = db.query(model.Recipe).all()
     except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        _db_error(db, e)
     return result
 
 
 def read_one(db: Session, item_id):
     try:
         item = db.query(model.Recipe).filter(model.Recipe.id == item_id).first()
-        if not item:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
     except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        _db_error(db, e)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
     return item
 
 
@@ -47,12 +46,11 @@ def update(db: Session, item_id, request):
         item = db.query(model.Recipe).filter(model.Recipe.id == item_id)
         if not item.first():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
-        update_data = request.dict(exclude_unset=True)
+        update_data = request.model_dump(exclude_unset=True)
         item.update(update_data, synchronize_session=False)
         db.commit()
     except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        _db_error(db, e)
     return item.first()
 
 
@@ -64,6 +62,5 @@ def delete(db: Session, item_id):
         item.delete(synchronize_session=False)
         db.commit()
     except SQLAlchemyError as e:
-        error = str(e.__dict__['orig'])
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+        _db_error(db, e)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
