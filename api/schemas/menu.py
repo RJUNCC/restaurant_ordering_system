@@ -27,3 +27,19 @@ class Menu(MenuBase):
 
     class ConfigDict:
         from_attributes = True
+
+
+class DishRating(BaseModel):
+    menu_id: int
+    name: str
+    category: Optional[str] = None
+    average_score: Optional[float] = None
+    review_count: int
+
+
+class DishPopularity(BaseModel):
+    menu_id: int
+    name: str
+    category: Optional[str] = None
+    quantity_ordered: int
+    order_count: int
