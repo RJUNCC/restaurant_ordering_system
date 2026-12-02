@@ -1,12 +1,11 @@
-from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
 
 
 class ResourceBase(BaseModel):
-    item: str
-    amount: int
-    unit: str = "unit"
+    ingredient: str
+    amount: float
+    unit: str
 
 
 class ResourceCreate(ResourceBase):
@@ -14,8 +13,8 @@ class ResourceCreate(ResourceBase):
 
 
 class ResourceUpdate(BaseModel):
-    item: Optional[str] = None
-    amount: Optional[int] = None
+    ingredient: Optional[str] = None
+    amount: Optional[float] = None
     unit: Optional[str] = None
 
 
