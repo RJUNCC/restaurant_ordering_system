@@ -32,8 +32,8 @@ def test_create_order(db_session):
     assert created_order.order_type == model.OrderType.takeout
     assert created_order.description == "Test order"
 
-def test_checkout_rejects_expired_promo():
-    response = client.post("/orders/checkout", json={
+def test_checkout_rejects_expired_promo(api):
+    response = api.post("/orders/checkout", json={
         "name": "ryan",
         "phone": "555-555-5555",
         "address": "123 ABC St",

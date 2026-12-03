@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import HTTPException, Response, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,19 +13,29 @@ def _db_error(db: Session, e: SQLAlchemyError):
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
 
 
+def _naive(value):
+    # MySQL DATETIME has no timezone, so turn "...Z" dates into plain local time
+    if value is not None and value.tzinfo is not None:
+        return value.astimezone().replace(tzinfo=None)
+    return value
+
+
 def create(db: Session, request):
 
-    now = datetime.now(timezone.utc)
-    if request.end_date and request.end_date < now:
+    start_date, end_date = _naive(request.start_date), _naive(request.end_date)
+    now = datetime.now()
+    if end_date and end_date < now:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before today")
         
-    if request.start_date and request.end_date and request.end_date < request.start_date:
+    if start_date and end_date and end_date < start_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before start date")
 
-    if request.discount and not (0.0 < request.discount <= 100.0):
+    if request.discount is not None and not (0.0 < request.discount <= 100.0):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Discount must be between 0 and 100")
 
-    new_item = model.Promotion(**request.model_dump())
+    data = request.model_dump()
+    data["start_date"], data["end_date"] = start_date, end_date
+    new_item = model.Promotion(**data)
 
     try:
         db.add(new_item)
@@ -56,14 +66,15 @@ def read_one(db: Session, item_id):
 
 
 def update(db: Session, item_id, request):
-    now = datetime.now(timezone.utc)
-    if request.end_date and request.end_date < now:
+    start_date, end_date = _naive(request.start_date), _naive(request.end_date)
+    now = datetime.now()
+    if end_date and end_date < now:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before today")
         
-    if request.start_date and request.end_date and request.end_date < request.start_date:
+    if start_date and end_date and end_date < start_date:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="End date cannot be before start date")
 
-    if request.discount and not (0.0 < request.discount <= 100.0):
+    if request.discount is not None and not (0.0 < request.discount <= 100.0):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Discount must be between 0 and 100")
         
     try:
@@ -71,6 +82,9 @@ def update(db: Session, item_id, request):
         if not item.first():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
         update_data = request.model_dump(exclude_unset=True)
+        for key in ("start_date", "end_date"):
+            if key in update_data:
+                update_data[key] = _naive(update_data[key])
         item.update(update_data, synchronize_session=False)
         db.commit()
     except SQLAlchemyError as e:
