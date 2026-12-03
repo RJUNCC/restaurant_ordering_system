@@ -59,3 +59,7 @@ def checkout(request: schema.GuestCheckout, db: Session = Depends(get_db)):
 @router.get("/track/{tracking_number}", response_model=schema.Order)
 def read_by_tracking(tracking_number: str, db: Session = Depends(get_db)):
     return controller.read_by_tracking(db=db, tracking_number=tracking_number)
+
+@router.post("/pay", response_model=schema.Order)
+def pay(request: schema.PayForOrder, db: Session = Depends(get_db)):
+    return controller.pay(request=request, db=db)

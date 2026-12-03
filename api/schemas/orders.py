@@ -3,6 +3,7 @@ from typing import Optional
 from pydantic import BaseModel, Field
 from .order_details import OrderDetail
 from ..models.orders import OrderStatus, OrderType
+from ..models.payments import PaymentType
 
 
 class OrderBase(BaseModel):
@@ -51,3 +52,8 @@ class GuestCheckout(BaseModel):
     items: list[CheckoutItem] = Field(min_length=1)
     description: Optional[str] = None 
     promo_code: Optional[str] = None
+    
+class PayForOrder(BaseModel):
+    order_id: int
+    payment_type: PaymentType
+    card_number: str
