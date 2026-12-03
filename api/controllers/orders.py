@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status, Response, Depends
 from ..models import orders as model
-from ..models import customers as customer_model, menu as menu_model, order_details as detail_model, promotions as promotions_model
+from ..models import customers as customer_model, menu as menu_model, order_details as detail_model, promotions as promotions_model, payments as payment_model
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import func
 from decimal import Decimal
@@ -155,6 +155,40 @@ def read_by_tracking(db: Session, tracking_number: str):
         error = str(e.__dict__['orig'])
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
     return item
+
+
+def pay(request, db: Session):
+    # card numbers are generally 12-19 digits long
+    # we do this first bc it doesnt require querying
+    if not (12 <= len(request.card_number) <= 19) or not request.card_number.isdigit():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid card number.")
+
+    order = db.query(model.Order).filter(model.Order.id == request.order_id).first()
+    if order is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Id not found!")
+    if order.payment is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Order is already paid")
+
+    # past this point, the request is valid
+
+    new_payment = payment_model.Payment(
+        type=request.payment_type,
+        status=payment_model.PaymentStatus.paid,
+        amount=order.total_price,
+        card_number=request.card_number[-4:]
+    )
+
+    order.payment = new_payment
+
+    try:
+        db.add(new_payment)
+        db.commit()
+    except SQLAlchemyError as e:
+        db.rollback()
+        error = str(e.__dict__['orig'])
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
+
+    return order
 
 
 def revenue_for_day(db: Session, target_date: Date):
